@@ -348,16 +348,23 @@ if [ ! -f "${SDK}/lib/libvpx.a" ]; then
     cd "${VPX_SRC}"
     patch -p0 < ${PATCHES}/vpx-Makefile.diff
     patch -p0 < ${PATCHES}/vpx-configure.diff
+    if [ "${CPU}" = "arm64" ]; then
+        VPX_TARGET="arm64-darwin20-gcc"
+        VPX_CPU_DETECT="--disable-runtime-cpu-detect"
+    else
+        VPX_TARGET="x86_64-darwin20-gcc"
+        VPX_CPU_DETECT="--enable-runtime-cpu-detect"
+    fi
     CFLAGS="${DEFAULT_CFLAGS}" \
     CXXFLAGS="${DEFAULT_CPPFLAGS}" \
     LDFLAGS="${DEFAULT_LDFLAGS}" \
     ./configure ${DEFAULT_CONFIGURE} \
+    --target=${VPX_TARGET} \
+    ${VPX_CPU_DETECT} \
     --enable-vp8 \
     --enable-vp9 \
-    --enable-vp9-highbitdepth \
     --enable-pic \
     --enable-multithread \
-    --enable-runtime-cpu-detect \
     --disable-shared \
     --enable-static \
     --disable-install-docs \

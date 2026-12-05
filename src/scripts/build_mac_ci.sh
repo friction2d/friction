@@ -37,13 +37,13 @@ fi
 
 SDK_PATH=${CWD}/sdk
 SDK_VERSION=20261121
-SDK_REV=r3
+SDK_REV=r5
 SDK_URL=https://github.com/friction2d/friction-sdk/releases/download/v${SDK_VERSION}
 SDK_BASE=friction-sdk-${SDK_VERSION}${SDK_REV}-macOS
 SDK_ARM_TAR=${SDK_BASE}-arm64.tar.xz
 SDK_INTEL_TAR=${SDK_BASE}-x86_64.tar.xz
-SDK_ARM_SHA256=8be654c9453361538a186e2116d17fa8fdfd0e6e1859df681d2fa2bf5711b1d1
-SDK_INTEL_SHA256=318db5a7e93ca88c9bf21e162b7ed0dbce48c26540be220ff5ecd04266761923
+SDK_ARM_SHA256=1c41ca3de2eacacdc25a3b27d87d3a15d9daf0321405333f3dadf6a2a8c79ddf
+SDK_INTEL_SHA256=7fa81f8be90b7679b13ced7bf2e9df25cb965e319b549c1ca7ad5b14236088f5
 
 if [ ! -d "${SDK_PATH}" ]; then
     mkdir -p "${SDK_PATH}"
