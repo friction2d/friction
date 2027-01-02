@@ -3,9 +3,51 @@ name: Ubuntu
 on: [push, pull_request]
 
 jobs:
-  ffmpeg8:
+  ffmpeg:
+    name: Ubuntu (FFmpeg ${{ matrix.ffmpeg }})
     runs-on: ubuntu-26.04
+    strategy:
+      fail-fast: false
+      matrix:
+        ffmpeg: ['7.1.6', '8.1.4', '9.1']
+
+    env:
+      FFMPEG_PREFIX: ${{ runner.temp }}/ffmpeg-${{ matrix.ffmpeg }}
+
     steps:
-    - uses: actions/checkout@v4
-    - name: Build
-      run: APT=1 CI=1 MKJOBS=2 ./src/scripts/ci.sh
+      - uses: actions/checkout@v4
+
+      - name: Cache FFmpeg ${{ matrix.ffmpeg }}
+        id: cache-ffmpeg
+        uses: actions/cache@v4
+        with:
+          path: ${{ env.FFMPEG_PREFIX }}
+          key: ubuntu-26.04-ffmpeg-${{ matrix.ffmpeg }}-v1
+
+      - name: Build FFmpeg ${{ matrix.ffmpeg }}
+        if: steps.cache-ffmpeg.outputs.cache-hit != 'true'
+        run: |
+          sudo apt update -y
+          sudo apt install -y curl build-essential nasm pkg-config zlib1g-dev
+          mkdir -p /tmp/ffmpeg-src && cd /tmp/ffmpeg-src
+          curl -fsSL "https://ffmpeg.org/releases/ffmpeg-${{ matrix.ffmpeg }}.tar.xz" | tar -xJ --strip-components=1
+          ./configure \
+            --prefix="${FFMPEG_PREFIX}" \
+            --enable-shared \
+            --disable-static \
+            --disable-programs \
+            --disable-doc \
+            --disable-avdevice \
+            --disable-postproc \
+            --disable-avfilter
+          make -j$(nproc)
+          make install
+
+      - name: Build Friction
+        run: |
+          APT=1 \
+          APT_FFMPEG=0 \
+          CI=1 \
+          MKJOBS=4 \
+          PC="${FFMPEG_PREFIX}/lib/pkgconfig" \
+          ./src/scripts/ci.sh
