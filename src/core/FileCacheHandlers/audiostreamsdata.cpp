@@ -122,7 +122,6 @@ void AudioStreamsData::close() {
     if(fPacket) av_packet_free(&fPacket);
     if(fSwrContext) swr_free(&fSwrContext);
     if(fCodecContext) {
-        avcodec_close(fCodecContext);
         avcodec_free_context(&fCodecContext);
     }
     if(fFormatContext) avformat_close_input(&fFormatContext);

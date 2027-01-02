@@ -6,8 +6,7 @@
 #
 # This program is free software: you can redistribute it and/or modify
 # it under the terms of the GNU General Public License as published by
-# the Free Software Foundation, either version 3 of the License, or
-# (at your option) any later version.
+# the Free Software Foundation, version 3.
 #
 # This program is distributed in the hope that it will be useful,
 # but WITHOUT ANY WARRANTY; without even the implied warranty of
@@ -18,7 +17,7 @@
 # along with this program.  If not, see <http://www.gnu.org/licenses/>.
 #
 
-# Friction CI (Ubuntu 22.04)
+# Friction CI (Ubuntu)
 
 set -e -x
 
@@ -64,7 +63,7 @@ libharfbuzz-dev
 fi
 
 if [ "${CI}" = 1 ]; then
-    git submodule update -i --recursive
+    git submodule update --init --recursive
 fi
 
 if [ "${PC}" != "" ]; then
@@ -94,4 +93,4 @@ cmake -G Ninja \
 -DGIT_BRANCH=${BRANCH} \
 ..
 cmake --build .
-cpack -G DEB
+#cpack -G DEB

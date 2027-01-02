@@ -24,6 +24,24 @@
 
 using namespace Friction::Utils;
 
+namespace
+{
+#if LIBAVCODEC_VERSION_INT < AV_VERSION_INT(61, 13, 100)
+template <typename T, typename Pred>
+const T* countLegacyConfig(const T* arr, int* num, Pred isValid)
+{
+    if (num) {
+        int count = 0;
+        if (arr) {
+            while (isValid(arr[count])) { ++count; }
+        }
+        *num = count;
+    }
+    return arr;
+}
+#endif
+}
+
 int FFmpegHelper::setCodecLayout(AVCodecContext *c,
                                  uint64_t mask)
 {
@@ -80,59 +98,59 @@ bool FFmpegHelper::isValidProfile(const AVCodec *codec,
     switch (codec->id) {
     case AV_CODEC_ID_H264:
         switch (profile) {
-        case FF_PROFILE_H264_BASELINE:
-        case FF_PROFILE_H264_MAIN:
-        case FF_PROFILE_H264_HIGH:
+        case AV_PROFILE_H264_BASELINE:
+        case AV_PROFILE_H264_MAIN:
+        case AV_PROFILE_H264_HIGH:
             return true;
         default:;
         }
         break;
     case AV_CODEC_ID_PRORES:
         switch (profile) {
-        case FF_PROFILE_PRORES_PROXY:
-        case FF_PROFILE_PRORES_LT:
-        case FF_PROFILE_PRORES_STANDARD:
-        case FF_PROFILE_PRORES_HQ:
-        case FF_PROFILE_PRORES_4444:
-        case FF_PROFILE_PRORES_XQ:
+        case AV_PROFILE_PRORES_PROXY:
+        case AV_PROFILE_PRORES_LT:
+        case AV_PROFILE_PRORES_STANDARD:
+        case AV_PROFILE_PRORES_HQ:
+        case AV_PROFILE_PRORES_4444:
+        case AV_PROFILE_PRORES_XQ:
             return true;
         default:;
         }
         break;
     case AV_CODEC_ID_AV1:
         switch (profile) {
-        case FF_PROFILE_AV1_MAIN:
-        case FF_PROFILE_AV1_HIGH:
-        case FF_PROFILE_AV1_PROFESSIONAL:
+        case AV_PROFILE_AV1_MAIN:
+        case AV_PROFILE_AV1_HIGH:
+        case AV_PROFILE_AV1_PROFESSIONAL:
             return true;
         default:;
         }
         break;
     case AV_CODEC_ID_VP9:
         switch (profile) {
-        case FF_PROFILE_VP9_0:
-        case FF_PROFILE_VP9_1:
-        case FF_PROFILE_VP9_2:
-        case FF_PROFILE_VP9_3:
+        case AV_PROFILE_VP9_0:
+        case AV_PROFILE_VP9_1:
+        case AV_PROFILE_VP9_2:
+        case AV_PROFILE_VP9_3:
             return true;
         default:;
         }
         break;
     case AV_CODEC_ID_MPEG4:
         switch (profile) {
-        case FF_PROFILE_MPEG4_SIMPLE:
-        case FF_PROFILE_MPEG4_CORE:
-        case FF_PROFILE_MPEG4_MAIN:
+        case AV_PROFILE_MPEG4_SIMPLE:
+        case AV_PROFILE_MPEG4_CORE:
+        case AV_PROFILE_MPEG4_MAIN:
             return true;
         default:;
         }
         break;
     case AV_CODEC_ID_VC1:
         switch (profile) {
-        case FF_PROFILE_VC1_SIMPLE:
-        case FF_PROFILE_VC1_MAIN:
-        case FF_PROFILE_VC1_COMPLEX:
-        case FF_PROFILE_VC1_ADVANCED:
+        case AV_PROFILE_VC1_SIMPLE:
+        case AV_PROFILE_VC1_MAIN:
+        case AV_PROFILE_VC1_COMPLEX:
+        case AV_PROFILE_VC1_ADVANCED:
             return true;
         default:;
         }
@@ -159,8 +177,8 @@ void FFmpegHelper::openVideo(AVFormatContext * const oc,
     if (c->pix_fmt == AV_PIX_FMT_NONE) {
         switch (codec->id) {
         case AV_CODEC_ID_PRORES:
-            c->pix_fmt = (c->profile == FF_PROFILE_PRORES_4444 ||
-                          c->profile == FF_PROFILE_PRORES_XQ)
+            c->pix_fmt = (c->profile == AV_PROFILE_PRORES_4444 ||
+                          c->profile == AV_PROFILE_PRORES_XQ)
                              ? AV_PIX_FMT_YUVA444P10 : AV_PIX_FMT_YUV422P10;
             break;
         case AV_CODEC_ID_VP8:
@@ -310,7 +328,7 @@ AVFrame* FFmpegHelper::allocPicture(AVPixelFormat pix_fmt,
 AVFrame *FFmpegHelper::getVideoFrame(OutputStream * const ost,
                                      const sk_sp<SkImage> &image)
 {
-    if (!image) {  RuntimeThrow("Missing image frame"); }
+    if (!image) { RuntimeThrow("Missing image frame"); }
 
     AVCodecContext *c = ost->fCodec;
 
@@ -517,12 +535,77 @@ void FFmpegHelper::closeStream(OutputStream * const ost)
     *ost = OutputStream();
 }
 
+const AVPixelFormat *FFmpegHelper::getPixelFormats(const AVCodec *codec,
+                                                   int *num)
+{
+#if LIBAVCODEC_VERSION_INT >= AV_VERSION_INT(61, 13, 100)
+    return getSupportedConfig<AVPixelFormat>(codec,
+                                             AV_CODEC_CONFIG_PIX_FORMAT,
+                                             num);
+#else
+    return countLegacyConfig(codec ? codec->pix_fmts : nullptr, num,
+                             [](AVPixelFormat v) { return v != AV_PIX_FMT_NONE; });
+#endif
+}
+
+const AVSampleFormat *FFmpegHelper::getSampleFormats(const AVCodec *codec,
+                                                     int *num)
+{
+#if LIBAVCODEC_VERSION_INT >= AV_VERSION_INT(61, 13, 100)
+    return getSupportedConfig<AVSampleFormat>(codec,
+                                              AV_CODEC_CONFIG_SAMPLE_FORMAT,
+                                              num);
+#else
+    return countLegacyConfig(codec ? codec->sample_fmts : nullptr, num,
+                             [](AVSampleFormat v) { return v != AV_SAMPLE_FMT_NONE; });
+#endif
+}
+
+const int *FFmpegHelper::getSampleRates(const AVCodec *codec,
+                                        int *num)
+{
+#if LIBAVCODEC_VERSION_INT >= AV_VERSION_INT(61, 13, 100)
+    return getSupportedConfig<int>(codec,
+                                   AV_CODEC_CONFIG_SAMPLE_RATE,
+                                   num);
+#else
+    return countLegacyConfig(codec ? codec->supported_samplerates : nullptr, num,
+                             [](int v) { return v != 0; });
+#endif
+}
+
+const AVRational *FFmpegHelper::getFrameRates(const AVCodec *codec,
+                                              int *num)
+{
+#if LIBAVCODEC_VERSION_INT >= AV_VERSION_INT(61, 13, 100)
+    return getSupportedConfig<AVRational>(codec,
+                                          AV_CODEC_CONFIG_FRAME_RATE,
+                                          num);
+#else
+    return countLegacyConfig(codec ? codec->supported_framerates : nullptr, num,
+                             [](const AVRational &v) { return v.num != 0 || v.den != 0; });
+#endif
+}
+
+const AVChannelLayout *FFmpegHelper::getChannelLayouts(const AVCodec *codec,
+                                                       int *num)
+{
+#if LIBAVCODEC_VERSION_INT >= AV_VERSION_INT(61, 13, 100)
+    return getSupportedConfig<AVChannelLayout>(codec,
+                                               AV_CODEC_CONFIG_CHANNEL_LAYOUT,
+                                               num);
+#else
+    return countLegacyConfig(codec ? codec->ch_layouts : nullptr, num,
+                             [](const AVChannelLayout &v) { return v.nb_channels > 0; });
+#endif
+}
+
 QList<FFmpegHelper::ChannelLayoutInfo>
 FFmpegHelper::getSupportedLayouts(const AVCodec *codec)
 {
     QList<ChannelLayoutInfo> list;
-    if (!codec) { return  list; }
-    const AVChannelLayout* layouts = codec->ch_layouts;
+    if (!codec) { return list; }
+    const AVChannelLayout* layouts = getChannelLayouts(codec);
     if (!layouts) {
         list.append({AV_CH_LAYOUT_MONO, "Mono"});
         list.append({AV_CH_LAYOUT_STEREO, "Stereo"});
@@ -551,3 +634,23 @@ FFmpegHelper::getSupportedLayouts(const AVCodec *codec)
     }
     return list;
 }
+
+#if LIBAVCODEC_VERSION_INT >= AV_VERSION_INT(61, 13, 100)
+template<typename T>
+const T *FFmpegHelper::getSupportedConfig(const AVCodec *codec,
+                                          AVCodecConfig config,
+                                          int *num)
+{
+    if (!codec) { return nullptr; }
+    const void* data = nullptr;
+    if (avcodec_get_supported_config(nullptr,
+                                     codec,
+                                     config,
+                                     0,
+                                     &data,
+                                     num) < 0) {
+        return nullptr;
+    }
+    return static_cast<const T*>(data);
+}
+#endif

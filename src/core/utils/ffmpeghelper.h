@@ -124,6 +124,25 @@ namespace Friction
             static void flushStream(FFmpegHelper::OutputStream * const ost,
                                     AVFormatContext * const formatCtx);
             static void closeStream(FFmpegHelper::OutputStream * const ost);
+
+            static const AVPixelFormat* getPixelFormats(const AVCodec* codec,
+                                                        int* num = nullptr);
+            static const AVSampleFormat* getSampleFormats(const AVCodec* codec,
+                                                          int* num = nullptr);
+            static const int* getSampleRates(const AVCodec* codec,
+                                             int* num = nullptr);
+            static const AVRational* getFrameRates(const AVCodec* codec,
+                                                   int* num = nullptr);
+            static const AVChannelLayout* getChannelLayouts(const AVCodec* codec,
+                                                            int* num = nullptr);
+
+        private:
+        #if LIBAVCODEC_VERSION_INT >= AV_VERSION_INT(61, 13, 100)
+            template <typename T>
+            static const T* getSupportedConfig(const AVCodec* codec,
+                                               AVCodecConfig config,
+                                               int* num = nullptr);
+        #endif
         };
     }
 }

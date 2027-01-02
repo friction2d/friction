@@ -31,6 +31,7 @@
 #include "formatoptions.h"
 
 using namespace Friction::Core;
+using Friction::Utils::FFmpegHelper;
 
 OutputSettingsDialog::OutputSettingsDialog(const OutputSettings &settings,
                                            QWidget *parent) :
@@ -325,9 +326,9 @@ void OutputSettingsDialog::updateAvailablePixelFormats() {
     mPixelFormatsComboBox->clear();
     mPixelFormatsList.clear();
     if(currentCodec) {
-        const AVPixelFormat *format = currentCodec->pix_fmts;
+        const AVPixelFormat *format = FFmpegHelper::getPixelFormats(currentCodec);
         if(!format) return;
-        while(*format != -1) {
+        while(*format != AV_PIX_FMT_NONE) {
             mPixelFormatsList << *format;
             const QString formatName(av_get_pix_fmt_name(*format));
             mPixelFormatsComboBox->addItem(formatName);
@@ -344,7 +345,7 @@ void OutputSettingsDialog::addVideoCodec(const AVCodec* const codec,
     if(!codec) return;
     if(codec->type != AVMEDIA_TYPE_VIDEO) return;
     if(codec->capabilities & AV_CODEC_CAP_EXPERIMENTAL) return;
-    if(codec->pix_fmts == nullptr) return;
+    if(FFmpegHelper::getPixelFormats(codec) == nullptr) return;
     if(avformat_query_codec(outputFormat, codec->id, COMPLIANCE) == 0) return;
     mVideoCodecsList << codec;
     const QString codecName = AppSupport::filterFormatsName(QString(codec->long_name));
@@ -361,7 +362,7 @@ void OutputSettingsDialog::addAudioCodec(const AVCodecID &codecId,
     if(!currentCodec) return;
     if(currentCodec->type != AVMEDIA_TYPE_AUDIO) return;
     if(currentCodec->capabilities & AV_CODEC_CAP_EXPERIMENTAL) return;
-    if(currentCodec->sample_fmts == nullptr) return;
+    if(FFmpegHelper::getSampleFormats(currentCodec) == nullptr) return;
     if(avformat_query_codec(outputFormat, codecId, COMPLIANCE) == 0) return;
     mAudioCodecsList << currentCodec;
     const QString codecName = AppSupport::filterFormatsName(QString(currentCodec->long_name));
@@ -370,6 +371,7 @@ void OutputSettingsDialog::addAudioCodec(const AVCodecID &codecId,
         mAudioCodecsComboBox->setCurrentText(codecName);
     }
 }
+
 bool OutputSettingsDialog::isSupported(const OutputSettings &settings) const
 {
     for (const FormatCodecs &supported : mSupportedFormats) {
@@ -544,23 +546,22 @@ void OutputSettingsDialog::updateAvailableVideoCodecs() {
     mVideoCodecsList.clear();
     if(mOutputFormatsComboBox->count() == 0) return;
     const int outputFormatId = mOutputFormatsComboBox->currentIndex();
-    const AVOutputFormat * const outputFormat =
-            mOutputFormatsList.at(outputFormatId);
+    const AVOutputFormat * const outputFormat = mOutputFormatsList.at(outputFormatId);
     if(!outputFormat) return;
 
     if(mShowAllFormatsAndCodecs) {
         const AVCodec *iCodec = nullptr;
         void *i = nullptr;
         while((iCodec = av_codec_iterate(&i))) {
-          if(av_codec_is_encoder(iCodec)) {
-              if(!iCodec) break;
-              if(iCodec->type != AVMEDIA_TYPE_VIDEO) continue;
-              if(iCodec->capabilities & AV_CODEC_CAP_EXPERIMENTAL) {
-                  continue;
-              }
-              if(iCodec->pix_fmts == nullptr) continue;
-              addVideoCodec(iCodec, outputFormat, currentCodecName);
-          }
+            if(av_codec_is_encoder(iCodec)) {
+                if(!iCodec) break;
+                if(iCodec->type != AVMEDIA_TYPE_VIDEO) continue;
+                if(iCodec->capabilities & AV_CODEC_CAP_EXPERIMENTAL) {
+                    continue;
+                }
+                if(FFmpegHelper::getPixelFormats(iCodec) == nullptr) continue;
+                addVideoCodec(iCodec, outputFormat, currentCodecName);
+            }
         }
     } else {
         const FormatCodecs currFormatT = mSupportedFormats.at(outputFormatId);
@@ -571,7 +572,7 @@ void OutputSettingsDialog::updateAvailableVideoCodecs() {
             if (!iCodec) { continue; }
             if (iCodec->type != AVMEDIA_TYPE_VIDEO) { continue; }
             if (iCodec->capabilities & AV_CODEC_CAP_EXPERIMENTAL) { continue; }
-            if (iCodec->pix_fmts == nullptr) { continue; }
+            if (FFmpegHelper::getPixelFormats(iCodec) == nullptr) { continue; }
             addVideoCodec(iCodec, outputFormat, currentCodecName);
         }
     }
@@ -581,14 +582,12 @@ void OutputSettingsDialog::updateAvailableVideoCodecs() {
 }
 
 void OutputSettingsDialog::updateAvailableAudioCodecs() {
-    const QString currentCodecName =
-            mAudioCodecsComboBox->currentText();
+    const QString currentCodecName = mAudioCodecsComboBox->currentText();
     mAudioCodecsComboBox->clear();
     mAudioCodecsList.clear();
     if(mOutputFormatsComboBox->count() == 0) return;
     const int outputFormatId = mOutputFormatsComboBox->currentIndex();
-    const  AVOutputFormat * const outputFormat =
-            mOutputFormatsList.at(outputFormatId);
+    const AVOutputFormat * const outputFormat = mOutputFormatsList.at(outputFormatId);
     if(!outputFormat) return;
     if(mShowAllFormatsAndCodecs) {
         const AVCodec *currentCodec = nullptr;
@@ -600,23 +599,22 @@ void OutputSettingsDialog::updateAvailableAudioCodecs() {
                 if(currentCodec->capabilities & AV_CODEC_CAP_EXPERIMENTAL) {
                     continue;
                 }
-                if(currentCodec->sample_fmts == nullptr) continue;
+                if(FFmpegHelper::getSampleFormats(currentCodec) == nullptr) continue;
                 addAudioCodec(currentCodec->id,
                               outputFormat,
                               currentCodecName);
             }
         }
     } else {
-        const FormatCodecs currFormatT =
-                mSupportedFormats.at(outputFormatId);
+        const FormatCodecs currFormatT = mSupportedFormats.at(outputFormatId);
         for(const AVCodecID &codecId : currFormatT.mAudioCodecs) {
             const AVCodec* currentCodec = avcodec_find_encoder(codecId);
-            if(!currentCodec) break;
+            if(!currentCodec) continue;
             if(currentCodec->type != AVMEDIA_TYPE_AUDIO) continue;
             if(currentCodec->capabilities & AV_CODEC_CAP_EXPERIMENTAL) {
                 continue;
             }
-            if(currentCodec->sample_fmts == nullptr) continue;
+            if(FFmpegHelper::getSampleFormats(currentCodec) == nullptr) continue;
             addAudioCodec(currentCodec->id,
                           outputFormat,
                           currentCodecName);
@@ -642,20 +640,6 @@ void OutputSettingsDialog::updateAvailableOutputFormats() {
         void *i = nullptr;
         while((currentFormat = av_muxer_iterate(&i))) {
             if(!currentFormat) break;
-            //if(!currentFormat->codec_tag || !currentFormat->codec_tag[0]) continue;
-//            int supportedCodecs = 0;
-//            for(const AVCodecID &codecId : VIDEO_CODECS) {
-//                if(avformat_query_codec(currentFormat, codecId, COMPLIANCE) == 0) continue;
-//                supportedCodecs++;
-//                break;
-//            }
-//            for(const AVCodecID &codecId : AUDIO_CODECS) {
-//                if(avformat_query_codec(currentFormat, codecId, COMPLIANCE) == 0) continue;
-//                supportedCodecs++;
-//                break;
-//            }
-//            if(supportedCodecs == 0) continue;
-            //if(currentFormat->query_codec == nullptr) continue;
             mOutputFormatsList << currentFormat;
             QString formatName = AppSupport::filterFormatsName(QString(currentFormat->long_name));
             mOutputFormatsComboBox->addItem(QIcon::fromTheme("file_movie"), formatName);
@@ -667,20 +651,6 @@ void OutputSettingsDialog::updateAvailableOutputFormats() {
         for(const FormatCodecs &formatT : mSupportedFormats) {
             const auto currentFormat = formatT.mFormat;
             if(!currentFormat) break;
-            //if(!currentFormat->codec_tag || !currentFormat->codec_tag[0]) continue;
-//            int supportedCodecs = 0;
-//            for(const AVCodecID &codecId : currentFormat->video_codec) {
-//                if(avformat_query_codec(currentFormat, codecId, COMPLIANCE) == 0) continue;
-//                supportedCodecs++;
-//                break;
-//            }
-//            for(const AVCodecID &codecId : currentFormat->audio_codec) {
-//                if(avformat_query_codec(currentFormat, codecId, COMPLIANCE) == 0) continue;
-//                supportedCodecs++;
-//                break;
-//            }
-//            if(supportedCodecs == 0) continue;
-            //if(currentFormat->query_codec == nullptr) continue;
             mOutputFormatsList << currentFormat;
             QString formatName = AppSupport::filterFormatsName(QString(currentFormat->long_name));
             mOutputFormatsComboBox->addItem(QIcon::fromTheme("file_movie"), formatName);
@@ -705,9 +675,9 @@ void OutputSettingsDialog::updateAvailableSampleFormats() {
         currentCodec = mAudioCodecsList.at(codecId);
     }
     if(!currentCodec) return;
-    const AVSampleFormat *sampleFormats = currentCodec->sample_fmts;
+    const AVSampleFormat *sampleFormats = FFmpegHelper::getSampleFormats(currentCodec);
     if(!sampleFormats) return;
-    while(*sampleFormats != -1) {
+    while(*sampleFormats != AV_SAMPLE_FMT_NONE) {
         mSampleFormatsList << *sampleFormats;
         QString formatName;
         const auto it = OutputSettings::sSampleFormatNames.find(*sampleFormats);
@@ -720,7 +690,7 @@ void OutputSettingsDialog::updateAvailableSampleFormats() {
         sampleFormats++;
     }
 
-    if(mSampleFormatsComboBox->findText(lastSet)) {
+    if(mSampleFormatsComboBox->findText(lastSet) != -1) {
         mSampleFormatsComboBox->setCurrentText(lastSet);
     }
 }
@@ -728,7 +698,7 @@ void OutputSettingsDialog::updateAvailableSampleFormats() {
 void OutputSettingsDialog::updateAvailableVideoProfiles()
 {
     mVideoProfileComboBox->clear();
-    mVideoProfileComboBox->addItem(tr("Default"), FF_PROFILE_UNKNOWN);
+    mVideoProfileComboBox->addItem(tr("Default"), AV_PROFILE_UNKNOWN);
 
     const AVCodec *currentCodec = nullptr;
     if (mVideoCodecsComboBox->count() > 0) {
@@ -737,39 +707,39 @@ void OutputSettingsDialog::updateAvailableVideoProfiles()
     if (!currentCodec) { return; }
     switch (currentCodec->id) {
     case AV_CODEC_ID_H264:
-        mVideoProfileComboBox->addItem(tr("Baseline"), FF_PROFILE_H264_BASELINE);
-        mVideoProfileComboBox->addItem(tr("Main"), FF_PROFILE_H264_MAIN);
-        mVideoProfileComboBox->addItem(tr("High"), FF_PROFILE_H264_HIGH);
+        mVideoProfileComboBox->addItem(tr("Baseline"), AV_PROFILE_H264_BASELINE);
+        mVideoProfileComboBox->addItem(tr("Main"), AV_PROFILE_H264_MAIN);
+        mVideoProfileComboBox->addItem(tr("High"), AV_PROFILE_H264_HIGH);
         break;
     case AV_CODEC_ID_PRORES:
-        mVideoProfileComboBox->addItem(tr("Proxy"), FF_PROFILE_PRORES_PROXY);
-        mVideoProfileComboBox->addItem(tr("LT"), FF_PROFILE_PRORES_LT);
-        mVideoProfileComboBox->addItem(tr("Standard"), FF_PROFILE_PRORES_STANDARD);
-        mVideoProfileComboBox->addItem(tr("HQ"), FF_PROFILE_PRORES_HQ);
-        mVideoProfileComboBox->addItem(tr("4444"), FF_PROFILE_PRORES_4444);
-        mVideoProfileComboBox->addItem(tr("XQ"), FF_PROFILE_PRORES_XQ);
+        mVideoProfileComboBox->addItem(tr("Proxy"), AV_PROFILE_PRORES_PROXY);
+        mVideoProfileComboBox->addItem(tr("LT"), AV_PROFILE_PRORES_LT);
+        mVideoProfileComboBox->addItem(tr("Standard"), AV_PROFILE_PRORES_STANDARD);
+        mVideoProfileComboBox->addItem(tr("HQ"), AV_PROFILE_PRORES_HQ);
+        mVideoProfileComboBox->addItem(tr("4444"), AV_PROFILE_PRORES_4444);
+        mVideoProfileComboBox->addItem(tr("XQ"), AV_PROFILE_PRORES_XQ);
         break;
     case AV_CODEC_ID_AV1:
-        mVideoProfileComboBox->addItem(tr("Main"), FF_PROFILE_AV1_MAIN);
-        mVideoProfileComboBox->addItem(tr("High"), FF_PROFILE_AV1_HIGH);
-        mVideoProfileComboBox->addItem(tr("Professional"), FF_PROFILE_AV1_PROFESSIONAL);
+        mVideoProfileComboBox->addItem(tr("Main"), AV_PROFILE_AV1_MAIN);
+        mVideoProfileComboBox->addItem(tr("High"), AV_PROFILE_AV1_HIGH);
+        mVideoProfileComboBox->addItem(tr("Professional"), AV_PROFILE_AV1_PROFESSIONAL);
         break;
     case AV_CODEC_ID_VP9:
-        mVideoProfileComboBox->addItem(tr("0"), FF_PROFILE_VP9_0);
-        mVideoProfileComboBox->addItem(tr("1"), FF_PROFILE_VP9_1);
-        mVideoProfileComboBox->addItem(tr("2"), FF_PROFILE_VP9_2);
-        mVideoProfileComboBox->addItem(tr("3"), FF_PROFILE_VP9_3);
+        mVideoProfileComboBox->addItem(tr("0"), AV_PROFILE_VP9_0);
+        mVideoProfileComboBox->addItem(tr("1"), AV_PROFILE_VP9_1);
+        mVideoProfileComboBox->addItem(tr("2"), AV_PROFILE_VP9_2);
+        mVideoProfileComboBox->addItem(tr("3"), AV_PROFILE_VP9_3);
         break;
     case AV_CODEC_ID_MPEG4:
-        mVideoProfileComboBox->addItem(tr("Simple"), FF_PROFILE_MPEG4_SIMPLE);
-        mVideoProfileComboBox->addItem(tr("Core"), FF_PROFILE_MPEG4_CORE);
-        mVideoProfileComboBox->addItem(tr("Main"), FF_PROFILE_MPEG4_MAIN);
+        mVideoProfileComboBox->addItem(tr("Simple"), AV_PROFILE_MPEG4_SIMPLE);
+        mVideoProfileComboBox->addItem(tr("Core"), AV_PROFILE_MPEG4_CORE);
+        mVideoProfileComboBox->addItem(tr("Main"), AV_PROFILE_MPEG4_MAIN);
         break;
     case AV_CODEC_ID_VC1:
-        mVideoProfileComboBox->addItem(tr("Simple"), FF_PROFILE_VC1_SIMPLE);
-        mVideoProfileComboBox->addItem(tr("Main"), FF_PROFILE_VC1_MAIN);
-        mVideoProfileComboBox->addItem(tr("Complex"), FF_PROFILE_VC1_COMPLEX);
-        mVideoProfileComboBox->addItem(tr("Advanced"), FF_PROFILE_VC1_ADVANCED);
+        mVideoProfileComboBox->addItem(tr("Simple"), AV_PROFILE_VC1_SIMPLE);
+        mVideoProfileComboBox->addItem(tr("Main"), AV_PROFILE_VC1_MAIN);
+        mVideoProfileComboBox->addItem(tr("Complex"), AV_PROFILE_VC1_COMPLEX);
+        mVideoProfileComboBox->addItem(tr("Advanced"), AV_PROFILE_VC1_ADVANCED);
         break;
     default:;
     }
@@ -808,13 +778,14 @@ void OutputSettingsDialog::updateAvailableAudioBitrates() {
 
 void OutputSettingsDialog::updateAvailableSampleRates() {
     const auto lastSet = mSampleRateComboBox->currentData();
+    mSampleRateComboBox->clear();
     const AVCodec *currentCodec = nullptr;
     if(mAudioCodecsComboBox->count() > 0) {
         int codecId = mAudioCodecsComboBox->currentIndex();
         currentCodec = mAudioCodecsList.at(codecId);
     }
     if(!currentCodec) return;
-    const int *sampleRates = currentCodec->supported_samplerates;
+    const int *sampleRates = FFmpegHelper::getSampleRates(currentCodec);
     if(!sampleRates) {
         QList<int> rates = { 96000, 88200, 64000, 48000, 44100,
                              32000, 22050, 11025, 8000 };
@@ -837,8 +808,8 @@ void OutputSettingsDialog::updateAvailableSampleRates() {
         if(set) mSampleRateComboBox->setCurrentIndex(lastSetId);
     }
     if(!set) {
-        const int i441 = mAudioBitrateComboBox->findData(44100);
-        if(i441 != -1) mAudioBitrateComboBox->setCurrentIndex(i441);
+        const int i441 = mSampleRateComboBox->findData(44100);
+        if(i441 != -1) mSampleRateComboBox->setCurrentIndex(i441);
     }
 }
 
@@ -853,7 +824,7 @@ void OutputSettingsDialog::updateAvailableAudioChannelLayouts() {
     }
     if(!currentCodec) return;
 
-    const auto layouts = Friction::Utils::FFmpegHelper::getSupportedLayouts(currentCodec);
+    const auto layouts = FFmpegHelper::getSupportedLayouts(currentCodec);
     for (const auto& info : layouts) {
         mAudioChannelLayoutsList << info.mask;
         mAudioChannelLayoutsComboBox->addItem(info.name);
@@ -861,7 +832,7 @@ void OutputSettingsDialog::updateAvailableAudioChannelLayouts() {
 
     if(mAudioChannelLayoutsComboBox->findText(lastSet) != -1) {
         mAudioChannelLayoutsComboBox->setCurrentText(lastSet);
-    } else if(mAudioChannelLayoutsComboBox->findText("Stereo")) {
+    } else if(mAudioChannelLayoutsComboBox->findText("Stereo") != -1) {
         mAudioChannelLayoutsComboBox->setCurrentText("Stereo");
     }
 }
@@ -955,8 +926,7 @@ void OutputSettingsDialog::restoreInitialSettings() {
         const int st = mAudioChannelLayoutsComboBox->findText("Stereo");
         mAudioChannelLayoutsComboBox->setCurrentIndex(st == -1 ? 0 : st);
     } else {
-        const QString channLayStr =
-                OutputSettings::sGetChannelsLayoutName(currentChannelsLayout);
+        const QString channLayStr = OutputSettings::sGetChannelsLayoutName(currentChannelsLayout);
         if(channLayStr == "Unrecognized") {
             const int st = mAudioChannelLayoutsComboBox->findText("Stereo");
             mAudioChannelLayoutsComboBox->setCurrentIndex(st == -1 ? 0 : st);
@@ -992,49 +962,17 @@ typedef struct AVCodecTag {
 } AVCodecTag;
 #endif
 
-OutputSettingsDialog::FormatCodecs::FormatCodecs(
-        const QList<AVCodecID> &vidCodecs,
-        const QList<AVCodecID> &audioCodec, const char *name) {
+OutputSettingsDialog::FormatCodecs::FormatCodecs(const QList<AVCodecID> &vidCodecs,
+                                                 const QList<AVCodecID> &audioCodec,
+                                                 const char *name)
+{
     mFormat = av_guess_format(nullptr, name, nullptr);
-//    bool defVidAdded = false;
-//    bool defAudAdded = false;
-    for(const AVCodecID &vidCodec : vidCodecs) {
-        if(avformat_query_codec(mFormat, vidCodec, COMPLIANCE) == 0) continue;
+    for (const AVCodecID &vidCodec : vidCodecs) {
+        if (avformat_query_codec(mFormat, vidCodec, COMPLIANCE) == 0) { continue; }
         mVidCodecs << vidCodec;
-//        if(vidCodec == mFormat->video_codec) defVidAdded = true;
     }
-    for(const AVCodecID &audCodec : audioCodec) {
-        if(avformat_query_codec(mFormat, audCodec, COMPLIANCE) == 0) continue;
+    for (const AVCodecID &audCodec : audioCodec) {
+        if (avformat_query_codec(mFormat, audCodec, COMPLIANCE) == 0) { continue; }
         mAudioCodecs << audCodec;
-//        if(audCodec == mFormat->audio_codec) defAudAdded = true;
     }
-//    if(!defAudAdded) {
-//        if(mFormat->audio_codec != AV_CODEC_ID_NONE) {
-//            mAudioCodecs << mFormat->audio_codec;
-//        }
-//    }
-//    if(!defVidAdded) {
-//        if(mFormat->video_codec != AV_CODEC_ID_NONE) {
-//            mVidCodecs << mFormat->video_codec;
-//        }
-//    }
-
-//    for(int i = 0; mFormat->codec_tag && mFormat->codec_tag[i]; i++) {
-//        const AVCodecTag *tags2 = mFormat->codec_tag[i];
-//        for(int j = 0; tags2[j].id != AV_CODEC_ID_NONE; j++) {
-//            AVCodecID codecId = tags2[j].id;
-//            if(avformat_query_codec(mFormat, codecId, COMPLIANCE) == 0) continue;
-//            AVCodec *codecT = avcodec_find_encoder(codecId);
-//            if(!codecT) continue;
-//            if(codecT->type == AVMEDIA_TYPE_VIDEO) {
-//                if(!mVidCodecs.contains(codecId)) {
-//                    mVidCodecs << codecId;
-//                }
-//            } else if(codecT->type == AVMEDIA_TYPE_AUDIO) {
-//                if(!mAudioCodecs.contains(codecId)) {
-//                    mAudioCodecs << codecId;
-//                }
-//            }
-//        }
-//    }
 }
